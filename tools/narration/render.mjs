@@ -42,7 +42,12 @@ const out = join(here, "out");
 let chars = 0, requests = 0;
 
 /** The words of a sentence as the voice should read them: the page's own text, without quote marks. */
-const say = (s) => s.text.replace(/[“”"]/g, "").replace(/\s+/g, " ").trim() || s.spoken;
+const say = (s) => {
+  const t = s.text.replace(/[“”"]/g, "").replace(/\s+/g, " ").trim() || s.spoken;
+  // A one-letter cry ("ऊ!") comes back almost silent; drawn out ("ऊऊऊ!") it is voiced.
+  const core = t.replace(/[!?.।,…\s]/g, "");
+  return [...core].length === 1 ? t.replace(core, core.repeat(3)) : t;
+};
 
 async function chirp(voice, lang, text, rate) {
   for (let attempt = 1; ; attempt++) {
