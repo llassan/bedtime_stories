@@ -51,6 +51,8 @@ data class StoryVoice(
     val sid: Int,
     val sampleRate: Int,
     val pace: Float,
+    /** For [RECORDED_VOICE]: which recorded voice reads ("achernar" or "algieba"). */
+    val recording: String? = null,
 )
 
 /** The engine name for voices that are read by the phone's built-in text-to-speech. */
@@ -58,6 +60,12 @@ const val SYSTEM_VOICE = "system"
 
 /** The engine name for the Hindi storytellers, whose model is downloaded separately. */
 const val HINDI_ENGINE = "kokoro-hi"
+
+/** The engine name for storytellers whose stories were recorded ahead of time (see [RecordedStory]). */
+const val RECORDED_VOICE = "recorded"
+
+private fun recorded(name: String, blurb: String, lang: Lang, voice: String) =
+    StoryVoice(name, blurb, lang, RECORDED_VOICE, 0, 24_000, 1f, voice)
 
 val STORY_VOICES = listOf(
     StoryVoice("Bella", "Warm and bright", Lang.EN, "kokoro", 1, 24_000, 0.72f),
@@ -87,6 +95,27 @@ val STORY_VOICES = listOf(
     // The speaker numbers are Kokoro v1.0's: 31 is hf_alpha, 33 is hm_omega.
     StoryVoice("मीरा", "मीठी, कोमल आवाज़", Lang.HI, HINDI_ENGINE, 31, 24_000, 0.75f),
     StoryVoice("राघव", "शांत, गहरी आवाज़", Lang.HI, HINDI_ENGINE, 33, 24_000, 0.75f),
+    // Real voices, recorded ahead of time (Google Chirp 3 HD: Achernar and Algieba, chosen in a
+    // blind listening test). They read the traditional tales in every Indian language; a story is
+    // downloaded the first time it is played and then works offline.
+    recorded("तारा", "कोमल, प्यारी आवाज़", Lang.HI, "achernar"),
+    recorded("अर्जुन", "धीमी, अपनेपन भरी आवाज़", Lang.HI, "algieba"),
+    recorded("तारा", "मऊ, गोड आवाज", Lang.MR, "achernar"),
+    recorded("अर्जुन", "शांत, उबदार आवाज", Lang.MR, "algieba"),
+    recorded("તારા", "નરમ, મીઠો અવાજ", Lang.GU, "achernar"),
+    recorded("અર્જુન", "શાંત, હૂંફાળો અવાજ", Lang.GU, "algieba"),
+    recorded("தாரா", "மென்மையான, இனிய குரல்", Lang.TA, "achernar"),
+    recorded("அர்ஜுன்", "அமைதியான, கனிவான குரல்", Lang.TA, "algieba"),
+    recorded("తార", "మృదువైన, తీయని స్వరం", Lang.TE, "achernar"),
+    recorded("అర్జున్", "ప్రశాంతమైన, ఆప్యాయమైన స్వరం", Lang.TE, "algieba"),
+    recorded("তারা", "নরম, মিষ্টি কণ্ঠ", Lang.BN, "achernar"),
+    recorded("অর্জুন", "শান্ত, উষ্ণ কণ্ঠ", Lang.BN, "algieba"),
+    recorded("ತಾರಾ", "ಮೃದುವಾದ, ಸಿಹಿಯಾದ ಧ್ವನಿ", Lang.KN, "achernar"),
+    recorded("ಅರ್ಜುನ್", "ಶಾಂತವಾದ, ಆತ್ಮೀಯ ಧ್ವನಿ", Lang.KN, "algieba"),
+    recorded("താര", "മൃദുവായ, മധുരമുള്ള ശബ്ദം", Lang.ML, "achernar"),
+    recorded("അർജുൻ", "ശാന്തമായ, സ്നേഹമുള്ള ശബ്ദം", Lang.ML, "algieba"),
+    recorded("ਤਾਰਾ", "ਨਰਮ, ਮਿੱਠੀ ਆਵਾਜ਼", Lang.PA, "achernar"),
+    recorded("ਅਰਜੁਨ", "ਸ਼ਾਂਤ, ਨਿੱਘੀ ਆਵਾਜ਼", Lang.PA, "algieba"),
 )
 
 /**
@@ -98,6 +127,8 @@ val STORY_VOICES = listOf(
 class NeuralNarrator(private val context: Context) {
     /** The Hindi storytellers' model, downloaded from Play when a family first picks one. */
     val hindiPack = VoicePack(context)
+    /** The storytellers recorded ahead of time, downloaded per story. */
+    val recorded = RecordedStory(context)
     private fun hindiDir(): File? = hindiPack.dir()
 
     enum class State { IDLE, LOADING, READY, FAILED }
@@ -123,7 +154,7 @@ class NeuralNarrator(private val context: Context) {
 
     /** Starts loading [voice] in the background so it is ready by the time play is pressed. */
     fun warmUp(voice: StoryVoice) {
-        if (voice.engine == SYSTEM_VOICE) return
+        if (voice.engine == SYSTEM_VOICE || voice.engine == RECORDED_VOICE) return
         if (voice.engine == HINDI_ENGINE && hindiDir() == null) return
         scope.launch { engineFor(voice.engine) }
     }
@@ -242,7 +273,7 @@ class NeuralNarrator(private val context: Context) {
      * available, so the caller can fall back. Cancelling stops the audio at once.
      */
     suspend fun speak(text: String, voice: StoryVoice, speed: Float, onSentence: (start: Int, end: Int) -> Unit): Boolean {
-        if (voice.engine == SYSTEM_VOICE) return false
+        if (voice.engine == SYSTEM_VOICE || voice.engine == RECORDED_VOICE) return false
         val parts = Sentences.split(text)
         return try {
             coroutineScope {
@@ -275,7 +306,7 @@ class NeuralNarrator(private val context: Context) {
     /** Voices these texts ahead of time, quietly, so they start instantly later. */
     fun prepare(texts: List<String>, voice: StoryVoice, speed: Float) {
         prefetch?.cancel()
-        if (voice.engine == SYSTEM_VOICE) return
+        if (voice.engine == SYSTEM_VOICE || voice.engine == RECORDED_VOICE) return
         prefetch = scope.launch {
             for (text in texts) for (s in Sentences.split(text)) {
                 ensureActive()
@@ -350,6 +381,7 @@ class NeuralNarrator(private val context: Context) {
 
     fun release() {
         hindiPack.release()
+        recorded.stop()
         scope.coroutineContext[Job]?.cancel()
         runCatching { track?.release() }
         track = null

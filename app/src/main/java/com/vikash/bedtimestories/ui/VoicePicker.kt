@@ -44,6 +44,7 @@ import com.vikash.bedtimestories.AppState
 import com.vikash.bedtimestories.audio.Narrator
 import com.vikash.bedtimestories.audio.NeuralNarrator
 import com.vikash.bedtimestories.audio.HINDI_ENGINE
+import com.vikash.bedtimestories.audio.RECORDED_VOICE
 import com.vikash.bedtimestories.audio.SYSTEM_VOICE
 import com.vikash.bedtimestories.audio.VoicePack
 import com.vikash.bedtimestories.audio.STORY_VOICES
@@ -86,8 +87,20 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+        if (STORY_VOICES.any { it.lang == app.lang && it.engine == RECORDED_VOICE }) {
+            Text(
+                app.t(
+                    "Tara and Arjun are real voices that read the traditional tales. Each story downloads the first time it plays (about 1 to 3 MB), then works without internet.",
+                    "तारा और अर्जुन असली आवाज़ें हैं जो पंचतंत्र और नीति कथाएँ सुनाती हैं। हर कहानी पहली बार चलने पर डाउनलोड होती है (लगभग 1 से 3 MB), फिर बिना इंटरनेट के चलती है।",
+                ),
+                color = Mist,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         if (waitingForPack) {
             // The note above already says the phone's voice reads for now.
+        } else if (app.storyVoice.engine == RECORDED_VOICE) {
+            // Recorded storytellers have nothing to wake up; the note above covers them.
         } else if (app.storyVoice.engine == SYSTEM_VOICE) {
             Text(app.t("This language is read by your phone’s own voice. If you hear nothing, install it in the phone’s Text-to-speech settings.", "यह भाषा आपके फ़ोन की अपनी आवाज़ में पढ़ी जाती है। आवाज़ न आए तो फ़ोन की टेक्स्ट-टू-स्पीच सेटिंग में इसे इंस्टॉल करें।"), color = Mist, style = MaterialTheme.typography.bodySmall)
         } else when (neural.state) {
@@ -99,8 +112,9 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
                 Text("The storyteller voices could not start on this device, so the phone’s own voice will read.", color = Rose, style = MaterialTheme.typography.bodySmall)
             NeuralNarrator.State.READY -> {}
         }
-        STORY_VOICES.forEachIndexed { i, v ->
-            if (v.lang != app.lang) return@forEachIndexed
+        // The recorded storytellers first: they are the best voices where a language has them.
+        STORY_VOICES.withIndex().sortedBy { if (it.value.engine == RECORDED_VOICE) 0 else 1 }.forEach { (i, v) ->
+            if (v.lang != app.lang) return@forEach
             val selected = app.voice == i
             Row(
                 Modifier
@@ -159,7 +173,8 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
                                     Lang.PA -> "ਨਮਸਤੇ। ਆਓ, ਆਪਾਂ ਇੱਕ ਕਹਾਣੀ ਸੁਣੀਏ।"
                                     Lang.EN -> "Hello ${app.childName.ifBlank { "there" }}. I am ${v.name}. Shall we read a story together?"
                                 }
-                                if (!neural.speak(hello, v, v.pace) { _, _ -> }) narrator.speak(hello, app.slowVoice, v.lang.locale) { _, _ -> }
+                                val heard = if (v.engine == RECORDED_VOICE) neural.recorded.hello(v.recording!!, v.lang) else neural.speak(hello, v, v.pace) { _, _ -> }
+                                if (!heard) narrator.speak(hello, app.slowVoice, v.lang.locale) { _, _ -> }
                             } finally {
                                 if (previewing == i) previewing = -1
                             }

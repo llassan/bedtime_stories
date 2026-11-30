@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.vikash.bedtimestories.audio.RECORDED_VOICE
 import com.vikash.bedtimestories.audio.STORY_VOICES
 import com.vikash.bedtimestories.audio.StoryVoice
 import com.vikash.bedtimestories.data.ClassicTales
@@ -97,7 +98,10 @@ class AppState(context: Context) {
     /** The voice last chosen for a language, or the first one that speaks it. */
     private fun savedVoice(l: Lang): Int {
         val saved = prefs.getInt("voice_" + l.name, -1)
-        return if (saved in STORY_VOICES.indices && STORY_VOICES[saved].lang == l) saved else STORY_VOICES.indexOfFirst { it.lang == l }
+        if (saved in STORY_VOICES.indices && STORY_VOICES[saved].lang == l) return saved
+        // Until a family picks one, a recorded storyteller reads where the language has one.
+        return STORY_VOICES.indexOfFirst { it.lang == l && it.engine == RECORDED_VOICE }.takeIf { it >= 0 }
+            ?: STORY_VOICES.indexOfFirst { it.lang == l }
     }
 
     fun chooseLang(l: Lang) {

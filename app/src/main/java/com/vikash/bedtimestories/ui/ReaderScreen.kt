@@ -89,6 +89,7 @@ import com.vikash.bedtimestories.SleepMode
 import com.vikash.bedtimestories.audio.Narrator
 import com.vikash.bedtimestories.audio.NeuralNarrator
 import com.vikash.bedtimestories.audio.ReadAloud
+import com.vikash.bedtimestories.audio.RECORDED_VOICE
 import com.vikash.bedtimestories.audio.SYSTEM_VOICE
 import com.vikash.bedtimestories.audio.VoiceBox
 import com.vikash.bedtimestories.data.Lang
@@ -233,7 +234,12 @@ fun ReaderScreen(app: AppState, story: Story, narrator: Narrator, neural: Neural
 
             val status = when {
                 recording -> app.t("Recording… read the page aloud, then press stop.", "रिकॉर्ड हो रहा है… पन्ना पढ़ें, फिर रोकें।")
-                app.playing && !myVoice && app.storyVoice.engine != SYSTEM_VOICE && neural.state == NeuralNarrator.State.LOADING -> app.t("Waking the storyteller…", "कहानी सुनाने वाला जाग रहा है…")
+                app.playing && player.standingIn -> app.t(
+                    "${app.storyVoice.name} needs the internet the first time a story plays, so another voice is reading it.",
+                    "${app.storyVoice.name} को पहली बार कहानी सुनाने के लिए इंटरनेट चाहिए, इसलिए अभी दूसरी आवाज़ पढ़ रही है।",
+                )
+                app.playing && player.preparing -> app.t("${app.storyVoice.name} is getting the story ready…", "${app.storyVoice.name} कहानी तैयार कर रहे हैं…")
+                app.playing && !myVoice && app.storyVoice.engine != SYSTEM_VOICE && app.storyVoice.engine != RECORDED_VOICE && neural.state == NeuralNarrator.State.LOADING -> app.t("Waking the storyteller…", "कहानी सुनाने वाला जाग रहा है…")
                 app.playing && neural.buffering -> app.t("${app.storyVoice.name} is taking a breath…", "${app.storyVoice.name} साँस ले रहे हैं…")
                 else -> notice
             }
@@ -311,7 +317,8 @@ fun ReaderScreen(app: AppState, story: Story, narrator: Narrator, neural: Neural
                     Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous page", modifier = Modifier.size(30.dp))
                 }
                 Box(contentAlignment = Alignment.Center) {
-                    val waiting = app.playing && !myVoice && app.storyVoice.engine != SYSTEM_VOICE && (neural.buffering || neural.state == NeuralNarrator.State.LOADING)
+                    val waiting = app.playing && !myVoice && app.storyVoice.engine != SYSTEM_VOICE &&
+                        (player.preparing || neural.buffering || (app.storyVoice.engine != RECORDED_VOICE && neural.state == NeuralNarrator.State.LOADING))
                     if (waiting) CircularProgressIndicator(Modifier.size(72.dp), strokeWidth = 3.dp)
                     FilledIconButton(
                         onClick = {

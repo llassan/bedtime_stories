@@ -1,5 +1,8 @@
 package com.vikash.bedtimestories.data
 
+import com.vikash.bedtimestories.audio.RECORDED_VOICE
+import com.vikash.bedtimestories.audio.RecordedText
+import com.vikash.bedtimestories.audio.STORY_VOICES
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,5 +36,17 @@ class StoryDataTest {
             }
             assertEquals("${s.id}+long", s.voiceKey(Lang.EN))
         }
+    }
+
+    @Test
+    fun everyIndianLanguageHasBothRecordedStorytellers() {
+        for (lang in Lang.entries - Lang.EN) {
+            val recorded = STORY_VOICES.filter { it.lang == lang && it.engine == RECORDED_VOICE }.map { it.recording }
+            assertEquals("$lang", listOf("achernar", "algieba"), recorded)
+        }
+        // A recording's address must not change unless the words do.
+        val texts = ClassicTales.stories.first().pages(Lang.HI).map { it.text(Lang.HI) }
+        assertEquals(RecordedText.key(texts), RecordedText.key(texts.toList()))
+        assertTrue(RecordedText.key(texts) != RecordedText.key(texts.dropLast(1)))
     }
 }

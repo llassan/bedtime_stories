@@ -1,0 +1,132 @@
+<title>Bedtime Stories Voice Test</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Hind:wght@400;500&family=Nunito:wght@400;600;700&display=swap">
+<style>
+/* Layout: one column of story pages; each page lists anonymous clips with a 1–5 score and a favourite. Night-sky palette from the app. */
+:root{
+  --bg:#F3F1FA; --card:#FFFFFF; --ink:#1E1D3A; --soft:#5E5B80; --line:#DCD8EE;
+  --accent:#3B3A8C; --moon:#B07A12; --tint:#FFF6DD; --pick:#3B3A8C; --onpick:#FFFFFF;
+  --display:Fraunces,Georgia,serif; --deva:Hind,"Noto Sans Devanagari",sans-serif; --ui:Nunito,system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1030; --card:#171A45; --ink:#ECEAF8; --soft:#A9A6CC; --line:#2B2F66;
+  --accent:#B9B6F5; --moon:#FFD37A; --tint:#2A2A55; --pick:#FFD37A; --onpick:#0E1030; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E1030; --card:#171A45; --ink:#ECEAF8; --soft:#A9A6CC; --line:#2B2F66;
+  --accent:#B9B6F5; --moon:#FFD37A; --tint:#2A2A55; --pick:#FFD37A; --onpick:#0E1030; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--ui);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 60px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+h1{font:600 30px/1.2 var(--display);color:var(--accent);margin:0;text-wrap:balance}
+.lede{color:var(--soft);margin:6px 0 0;max-width:62ch}
+.status{font-size:13px;color:var(--soft)}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.kind{font:700 11px/1 var(--ui);letter-spacing:.09em;text-transform:uppercase;color:var(--moon)}
+h2{font:600 19px/1.3 var(--display);margin:2px 0 0;color:var(--accent);text-wrap:balance}
+.text{font-size:15px;color:var(--ink)}
+.text.deva{font:17px/1.75 var(--deva)}
+.clip{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:center;padding:10px;border-radius:10px;border:1px solid var(--line)}
+.clip.fav{background:var(--tint);border-color:var(--moon)}
+.letter{font:600 18px/1 var(--display);color:var(--accent);text-align:center}
+.body{display:flex;flex-direction:column;gap:8px;min-width:0}
+audio{width:100%;height:36px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row button{font:600 13px var(--ui);min-width:34px;height:32px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.row button[aria-pressed="true"]{background:var(--pick);color:var(--onpick);border-color:var(--pick)}
+.row button:focus-visible,.foot button:focus-visible{outline:2px solid var(--moon);outline-offset:2px}
+.favbtn{margin-left:auto}
+.who{font-size:13px;color:var(--moon);font-weight:700}
+.foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.foot button{font:700 14px var(--ui);padding:10px 16px;border-radius:10px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
+textarea{width:100%;box-sizing:border-box;min-height:70px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:14px var(--ui);padding:10px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+<main>
+  <header>
+    <h1>Which voice should read Bedtime Stories?</h1>
+    <p class="lede">Each story page is read by several voices, in a random order, with the names hidden. One of them is the app's own offline voice today. The cloud voices read one sentence at a time with a breath between sentences, a little slower than normal and slowest on the sleepy last page. Score each clip 1 to 5, mark a favourite per page, then reveal the voices.</p>
+    <p class="status" id="status">Loading your saved scores…</p>
+  </header>
+  <div id="list" style="display:flex;flex-direction:column;gap:22px"></div>
+  <section>
+    <h2>Anything else?</h2>
+    <label for="note" class="status">Notes for Claude (optional)</label>
+    <textarea id="note" placeholder="e.g. B sounds lovely but too fast for bedtime; the male voice suits the lion"></textarea>
+  </section>
+  <div class="foot">
+    <button id="reveal" type="button">Reveal the voices</button>
+    <span class="status" id="saved"></span>
+  </div>
+</main>
+<script id="data" type="application/json">{"lines": [{"id": "en-dialogue", "lang": "en", "label": "English · a page with two characters talking", "text": "The mouse shook from his ears to his tail. “Please, great lion, let me go,” he squeaked. “I did not mean to wake you. One day I will help you, I promise.” The lion laughed a big rumbling laugh. “Ho, ho, ho! You? Help me? You are so tiny!” But the lion was not really cross. He lifted his paw, and the mouse ran free.", "order": ["chirp-achernar", "chirp-sulafat", "sarvam-roopa", "app-now", "chirp-algieba", "chirp-gacrux", "sarvam-shubh"]}, {"id": "en-sleepy", "lang": "en", "label": "English · the sleepy last page", "text": "Tonight the jungle is quiet. The mouse curls up, snug and small, beside the lion’s big warm paw. The lion yawns a great slow yawn. And together, the two friends fall fast asleep.", "order": ["chirp-algieba", "chirp-achernar", "sarvam-roopa", "sarvam-shubh", "chirp-gacrux", "app-now", "chirp-sulafat"]}, {"id": "hi-dialogue", "lang": "hi", "label": "Hindi · a page with two characters talking", "text": "चूहा कानों से पूँछ तक काँप रहा था। वह चीं-चीं करके बोला, “महाराज, मुझे छोड़ दीजिए। मैंने आपको जानबूझकर नहीं जगाया। किसी दिन मैं आपके काम आऊँगा, पक्का।” शेर ज़ोर से हँसा। “हो, हो, हो! तुम? मेरी मदद करोगे? तुम तो इतने छोटे हो!” पर शेर सच में नाराज़ नहीं था। उसने अपना पंजा उठाया और चूहा छूटकर भाग गया।", "order": ["sarvam-shubh", "chirp-algieba", "chirp-achernar", "chirp-sulafat", "chirp-gacrux", "sarvam-roopa", "app-now"]}, {"id": "hi-sleepy", "lang": "hi", "label": "Hindi · the sleepy last page", "text": "आज रात जंगल शांत है। चूहा शेर के बड़े, गरम पंजे के पास सिमटकर लेट जाता है। शेर एक लंबी, धीमी जम्हाई लेता है। और दोनों दोस्त साथ-साथ गहरी नींद सो जाते हैं।", "order": ["chirp-gacrux", "sarvam-shubh", "chirp-achernar", "sarvam-roopa", "chirp-algieba", "app-now", "chirp-sulafat"]}, {"id": "mr-short", "lang": "mr", "label": "Marathi · a page from the short version", "text": "सिंहाने उंदराला पकडले. उंदीर म्हणाला, “मला सोडा. एक दिवस मी तुमच्या कामी येईन.” सिंह हसला, पण त्याने उंदराला जाऊ दिले.", "order": ["sarvam-shubh", "sarvam-roopa", "chirp-gacrux", "chirp-sulafat", "chirp-achernar", "chirp-algieba"]}], "voices": {"app-now": "The app today · Kokoro Bella (English) / Meera (Hindi), offline", "chirp-gacrux": "Google Chirp 3 HD · Gacrux (female)", "chirp-sulafat": "Google Chirp 3 HD · Sulafat (female)", "chirp-achernar": "Google Chirp 3 HD · Achernar (female)", "chirp-algieba": "Google Chirp 3 HD · Algieba (male)", "sarvam-roopa": "Sarvam Bulbul v3 · roopa (female)", "sarvam-shubh": "Sarvam Bulbul v3 · shubh (male)"}}</script>
+<script>
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const KIND = {en: 'English', hi: 'Hindi', mr: 'Marathi'};
+let state = {scores: {}, fav: {}, note: ''};
+let revealed = false, docRef = null, saveTimer = null;
+const $ = (id) => document.getElementById(id);
+
+function render() {
+  const list = $('list'); list.textContent = '';
+  for (const line of DATA.lines) {
+    const sec = document.createElement('section');
+    const kind = document.createElement('div'); kind.className = 'kind'; kind.textContent = KIND[line.lang] + ' · The Lion and the Mouse'; sec.append(kind);
+    const h = document.createElement('h2'); h.textContent = line.label.split(' · ')[1] || line.label; sec.append(h);
+    const t = document.createElement('div'); t.className = 'text' + (line.lang === 'en' ? '' : ' deva'); t.textContent = line.text; sec.append(t);
+    line.order.forEach((vid, i) => {
+      const key = line.id + '/' + vid, letter = String.fromCharCode(65 + i);
+      const c = document.createElement('div'); c.className = 'clip' + (state.fav[line.id] === vid ? ' fav' : '');
+      const L = document.createElement('div'); L.className = 'letter'; L.textContent = letter;
+      const b = document.createElement('div'); b.className = 'body';
+      const a = document.createElement('audio'); a.controls = true; a.preload = 'none'; a.src = 'clips/' + vid + '/' + line.id + '.mp3';
+      a.addEventListener('play', () => document.querySelectorAll('audio').forEach(o => { if (o !== a) o.pause(); }));
+      const row = document.createElement('div'); row.className = 'row';
+      for (let s = 1; s <= 5; s++) {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = s;
+        btn.setAttribute('aria-label', `Clip ${letter}: ${s} out of 5`);
+        btn.setAttribute('aria-pressed', String(state.scores[key] === s));
+        btn.onclick = () => { state.scores[key] = s; render(); queueSave(); };
+        row.append(btn);
+      }
+      const f = document.createElement('button'); f.type = 'button'; f.className = 'favbtn';
+      f.textContent = state.fav[line.id] === vid ? '★ Favourite' : '☆ Favourite';
+      f.setAttribute('aria-pressed', String(state.fav[line.id] === vid));
+      f.onclick = () => { state.fav[line.id] = state.fav[line.id] === vid ? null : vid; render(); queueSave(); };
+      row.append(f);
+      b.append(a, row);
+      if (revealed) { const w = document.createElement('div'); w.className = 'who'; w.textContent = DATA.voices[vid]; b.append(w); }
+      c.append(L, b); sec.append(c);
+    });
+    list.append(sec);
+  }
+}
+
+function queueSave() {
+  $('saved').textContent = docRef ? 'Saving…' : 'Scores stay on this page only (not signed in).';
+  if (!docRef) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try { await docRef.set({scores: state.scores, fav: state.fav, note: state.note, revealed, at: Date.now()}); $('saved').textContent = 'Saved'; }
+    catch (e) { $('saved').textContent = 'Could not save just now. Your choices are still on screen.'; }
+  }, 600);
+}
+
+$('note').addEventListener('input', (e) => { state.note = e.target.value; queueSave(); });
+$('reveal').onclick = () => { revealed = !revealed; $('reveal').textContent = revealed ? 'Hide the voices' : 'Reveal the voices'; render(); queueSave(); };
+render();
+
+(async () => {
+  const timer = setTimeout(() => { $('status').textContent = 'Scores could not be loaded. You can still rate; they will save if the page connects.'; }, 10000);
+  try {
+    const db = await claude.use('db'); const user = await claude.use('user');
+    if (!db || !user) { clearTimeout(timer); $('status').textContent = 'Sign in to save your scores; you can still listen and rate.'; return; }
+    const id = await user.id();
+    docRef = db.doc('ratings/' + id);
+    const snap = await docRef.get();
+    clearTimeout(timer);
+    const d = snap && (snap.data ? snap.data() : snap);
+    if (d && d.scores) { state = {scores: d.scores || {}, fav: d.fav || {}, note: d.note || ''}; $('note').value = state.note; }
+    $('status').textContent = 'Your scores save automatically.';
+    render();
+  } catch (e) { clearTimeout(timer); $('status').textContent = 'Scores could not be loaded. You can still rate.'; }
+})();
+</script>

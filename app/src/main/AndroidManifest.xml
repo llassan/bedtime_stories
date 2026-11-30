@@ -2,7 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Used only to load the banner ad. Stories, voices and recordings never use the network. -->
+    <!-- Used to load the banner ad and to download story recordings (Tara and Arjun) from
+         llassan.com. Nothing about the child is ever sent. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Children use this app, so it must not read the advertising ID. -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />

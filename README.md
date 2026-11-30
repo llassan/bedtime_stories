@@ -11,7 +11,11 @@ Kannada, Malayalam and Punjabi.
 - **Read to me.** English is read by offline neural storytellers (Kokoro v0.19,
   run by sherpa-onnx). Hindi has two more, Meera and Raghav (Kokoro v1.0), whose
   model is the on-demand Play asset pack `hindivoice`, downloaded the first time a
-  family picks one. Other languages use the phone's text-to-speech voice.
+  family picks one. Tara and Arjun read the traditional tales in every Indian
+  language: real voices (Google Chirp 3 HD) recorded ahead of time with
+  `tools/narration/render.mjs`, hosted at llassan.com, and downloaded per story
+  the first time it plays. Other languages and offline play fall back to the
+  phone's text-to-speech voice.
 - **My voice.** A parent can record each page and have it played back.
 - **Made for bedtime.** A soft lullaby, a sleep timer and a goodnight screen.
 - **Ads.** One banner on the browsing screens only, marked child-directed. No
