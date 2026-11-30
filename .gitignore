@@ -21,3 +21,4 @@ ads.properties
 # Voice audition clips
 tools/voice-test/out/
 tools/narration/out/
+tools/narration/*.log
