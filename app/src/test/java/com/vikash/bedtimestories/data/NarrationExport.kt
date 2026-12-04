@@ -5,9 +5,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Writes every traditional tale, in every language the recorded voices read, as the app
- * says it (sentence by sentence, with each sentence's place in the page), to
- * app/build/narration/stories.json for tools/narration/render.mjs. Not a check; it always passes.
+ * Writes every traditional tale, in every language (English for the Kokoro recordings, the
+ * rest for Chirp), as the app says it (sentence by sentence, with each sentence's place in the page), to
+ * app/build/narration/stories.json for tools/narration/render.mjs
+ * and render_kokoro.py. Not a check; it always passes.
  */
 class NarrationExport {
     private fun q(s: String) = buildString {
@@ -21,7 +22,7 @@ class NarrationExport {
 
     @Test
     fun export() {
-        val langs = Lang.entries - Lang.EN
+        val langs = Lang.entries
         val out = StringBuilder("[\n")
         var first = true
         for (story in ClassicTales.stories) for (lang in langs) {

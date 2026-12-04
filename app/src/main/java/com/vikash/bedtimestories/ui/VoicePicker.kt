@@ -1,7 +1,5 @@
 package com.vikash.bedtimestories.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,10 +41,11 @@ import androidx.compose.ui.unit.dp
 import com.vikash.bedtimestories.AppState
 import com.vikash.bedtimestories.audio.Narrator
 import com.vikash.bedtimestories.audio.NeuralNarrator
-import com.vikash.bedtimestories.audio.HINDI_ENGINE
 import com.vikash.bedtimestories.audio.RECORDED_VOICE
+import com.vikash.bedtimestories.audio.RecordedStory
+import com.vikash.bedtimestories.data.ClassicTales
+import com.vikash.bedtimestories.audio.RETIRED_VOICE
 import com.vikash.bedtimestories.audio.SYSTEM_VOICE
-import com.vikash.bedtimestories.audio.VoicePack
 import com.vikash.bedtimestories.audio.STORY_VOICES
 import com.vikash.bedtimestories.data.Lang
 import kotlinx.coroutines.Job
@@ -59,34 +58,8 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
     var previewing by remember { mutableIntStateOf(-1) }
     var job by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(Unit) { onDispose { job?.cancel() } }
-    val pack = neural.hindiPack
-    val confirm = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
-    val hasHindi = STORY_VOICES.any { it.lang == app.lang && it.engine == HINDI_ENGINE }
-    // A Hindi storyteller is chosen but its voice is not on the phone yet.
-    val waitingForPack = app.storyVoice.engine == HINDI_ENGINE && pack.state != VoicePack.State.READY
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (hasHindi && pack.state != VoicePack.State.READY) {
-            val size = if (pack.sizeMb > 0) "${pack.sizeMb} MB" else "90 MB"
-            Text(
-                when (pack.state) {
-                    VoicePack.State.FAILED -> app.t(
-                        "The Hindi storytellers could not be downloaded. Check the internet connection; the app must be installed from Google Play.",
-                        "हिन्दी कहानी सुनाने वाले डाउनलोड नहीं हो सके। इंटरनेट देखें; ऐप Google Play से इंस्टॉल होना चाहिए।",
-                    )
-                    VoicePack.State.DOWNLOADING -> app.t(
-                        "Downloading the Hindi storytellers… Until then, your phone’s voice reads.",
-                        "हिन्दी कहानी सुनाने वाले डाउनलोड हो रहे हैं… तब तक फ़ोन की आवाज़ पढ़ेगी।",
-                    )
-                    else -> app.t(
-                        "Meera and Raghav read Hindi stories offline. Download them once (about $size); until then, your phone’s voice reads.",
-                        "मीरा और राघव बिना इंटरनेट हिन्दी कहानियाँ सुनाते हैं। इन्हें एक बार डाउनलोड करें (लगभग $size); तब तक फ़ोन की आवाज़ पढ़ेगी।",
-                    )
-                },
-                color = if (pack.state == VoicePack.State.FAILED) Rose else Mist,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
         if (STORY_VOICES.any { it.lang == app.lang && it.engine == RECORDED_VOICE }) {
             Text(
                 app.t(
@@ -97,9 +70,19 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        if (waitingForPack) {
-            // The note above already says the phone's voice reads for now.
-        } else if (app.storyVoice.engine == RECORDED_VOICE) {
+        if (app.lang == Lang.EN && app.storyVoice.recording != null) {
+            // English: the traditional tales are recorded with these storytellers; the original
+            // stories say the child's name, so the phone still voices those.
+            Text(
+                "The traditional tales are recorded ahead of time, so they play smoothly on any phone. Each one downloads the first time it plays (about 2 MB), then works without internet. Stories with your child’s name are voiced on the phone.",
+                color = Mist,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            SaveForOffline(app, neural.recorded, app.storyVoice.recording!!)
+        }
+        if (app.storyVoice.engine == RECORDED_VOICE) {
+            SaveForOffline(app, neural.recorded, app.storyVoice.recording!!)
+        } else if (app.storyVoice.engine == SYSTEM_VOICE) {
             // Recorded storytellers have nothing to wake up; the note above covers them.
         } else if (app.storyVoice.engine == SYSTEM_VOICE) {
             Text(app.t("This language is read by your phone’s own voice. If you hear nothing, install it in the phone’s Text-to-speech settings.", "यह भाषा आपके फ़ोन की अपनी आवाज़ में पढ़ी जाती है। आवाज़ न आए तो फ़ोन की टेक्स्ट-टू-स्पीच सेटिंग में इसे इंस्टॉल करें।"), color = Mist, style = MaterialTheme.typography.bodySmall)
@@ -114,7 +97,7 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
         }
         // The recorded storytellers first: they are the best voices where a language has them.
         STORY_VOICES.withIndex().sortedBy { if (it.value.engine == RECORDED_VOICE) 0 else 1 }.forEach { (i, v) ->
-            if (v.lang != app.lang) return@forEach
+            if (v.lang != app.lang || v.engine == RETIRED_VOICE) return@forEach
             val selected = app.voice == i
             Row(
                 Modifier
@@ -122,10 +105,7 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
                     .clip(RoundedCornerShape(18.dp))
                     .background(if (selected) Gold.copy(alpha = 0.14f) else CardBlue)
                     .border(1.5.dp, if (selected) Gold else CardBlue, RoundedCornerShape(18.dp))
-                    .clickable {
-                        app.chooseVoice(i)
-                        if (v.engine == HINDI_ENGINE) pack.download()
-                    }
+                    .clickable { app.chooseVoice(i) }
                     .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -136,18 +116,6 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
                 Column(Modifier.weight(1f)) {
                     Text(v.name, style = MaterialTheme.typography.titleMedium)
                     Text(v.blurb, color = Mist, style = MaterialTheme.typography.bodySmall)
-                }
-                if (v.engine == HINDI_ENGINE && pack.state != VoicePack.State.READY) {
-                    when (pack.state) {
-                        VoicePack.State.DOWNLOADING -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            if (pack.progress > 0f) CircularProgressIndicator(progress = { pack.progress }, modifier = Modifier.size(26.dp), strokeWidth = 3.dp)
-                            else CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)
-                        }
-                        VoicePack.State.NEEDS_CONFIRM -> TextButton(onClick = { pack.confirm(confirm) }) { Text(app.t("Allow", "अनुमति दें")) }
-                        VoicePack.State.FAILED -> TextButton(onClick = { pack.download() }) { Text(app.t("Retry", "फिर से")) }
-                        else -> TextButton(onClick = { app.chooseVoice(i); pack.download() }) { Text(app.t("Download", "डाउनलोड")) }
-                    }
-                    return@Row
                 }
                 IconButton(onClick = {
                     app.playing = false
@@ -161,8 +129,7 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
                                 // voice may be an online one, and the name must never leave the device.
                                 val hello = when (v.lang) {
                                     // The Hindi storytellers run on the phone too, so they may use the name.
-                                    Lang.HI -> if (v.engine == HINDI_ENGINE) "नमस्ते ${app.childName.ifBlank { "दोस्त" }}। मैं ${v.name} हूँ। चलो, साथ में एक कहानी सुनते हैं।"
-                                        else "नमस्ते। चलो, साथ में एक कहानी सुनते हैं।"
+                                    Lang.HI -> "नमस्ते। चलो, साथ में एक कहानी सुनते हैं।"
                                     Lang.MR -> "नमस्कार. चला, आपण एक गोष्ट ऐकूया."
                                     Lang.GU -> "નમસ્તે. ચાલો, આપણે એક વાર્તા સાંભળીએ."
                                     Lang.TA -> "வணக்கம். வா, நாம் ஒரு கதை கேட்போம்."
@@ -196,5 +163,49 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
             }
             Switch(checked = app.slowVoice, onCheckedChange = { app.setSlow(it) })
         }
+    }
+}
+
+/**
+ * Saves every traditional tale read by the chosen recorded storyteller, so the whole library
+ * plays without the internet (otherwise each story downloads the first time it is played).
+ */
+@Composable
+private fun SaveForOffline(app: AppState, rec: RecordedStory, voice: String) {
+    val lang = app.lang
+    val stories = remember(lang) {
+        ClassicTales.stories.filter { it.has(lang) }.map { s -> s.id to s.pages(lang).map { app.text(it) } }
+    }
+    val key = "$voice/${lang.name}"
+    val busy = rec.saving == key
+    val count = remember(key, rec.saved, rec.saving) { rec.savedCount(voice, lang, stories) }
+    val all = count == stories.size
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(CardBlue).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        busy -> if (lang == Lang.EN) "Saving the tales…" else app.t("Saving stories…", "कहानियाँ सहेजी जा रही हैं…")
+                        all -> if (lang == Lang.EN) "All the traditional tales are saved on this phone." else app.t("All stories are saved on this phone.", "सारी कहानियाँ इस फ़ोन पर सहेजी हुई हैं।")
+                        rec.saveFailed == key -> app.t("Could not save. Check the internet and try again.", "सहेजा नहीं जा सका। इंटरनेट देखकर फिर कोशिश करें।")
+                        else -> if (lang == Lang.EN) "Save all the traditional tales for listening without internet" else app.t("Save all stories for listening without internet", "सारी कहानियाँ बिना इंटरनेट सुनने के लिए सहेजें")
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (rec.saveFailed == key && !busy && !all) Rose else Cream,
+                )
+                val size = if (all) "${rec.savedMb(voice, lang)} MB" else when (lang) { Lang.HI -> "≈ 60 MB"; Lang.EN -> "≈ 60 MB"; else -> "≈ 15 MB" }
+                Text("$count / ${stories.size} · $size", color = Mist, style = MaterialTheme.typography.bodySmall)
+            }
+            when {
+                busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                all -> TextButton(onClick = { rec.removeSaved(voice, lang) }) { Text(app.t("Remove", "हटाएँ")) }
+                rec.saveFailed == key -> TextButton(onClick = { rec.saveAll(voice, lang, stories) }) { Text(app.t("Try again", "फिर कोशिश करें")) }
+                else -> TextButton(onClick = { rec.saveAll(voice, lang, stories) }) { Text(app.t("Save", "सहेजें")) }
+            }
+        }
+        if (busy) LinearProgressIndicator(progress = { rec.saved / stories.size.toFloat() }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
     }
 }

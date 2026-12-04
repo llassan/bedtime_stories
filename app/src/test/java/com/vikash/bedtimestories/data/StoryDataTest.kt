@@ -1,6 +1,7 @@
 package com.vikash.bedtimestories.data
 
 import com.vikash.bedtimestories.audio.RECORDED_VOICE
+import com.vikash.bedtimestories.audio.RETIRED_VOICE
 import com.vikash.bedtimestories.audio.RecordedText
 import com.vikash.bedtimestories.audio.STORY_VOICES
 import org.junit.Assert.assertEquals
@@ -39,10 +40,20 @@ class StoryDataTest {
     }
 
     @Test
+    fun englishStorytellersAreTheRecordedThree() {
+        val english = STORY_VOICES.filter { it.lang == Lang.EN && it.engine != RETIRED_VOICE }
+        assertEquals(listOf("bella", "emma", "george"), english.map { it.recording })
+    }
+
+    @Test
     fun everyIndianLanguageHasBothRecordedStorytellers() {
         for (lang in Lang.entries - Lang.EN) {
             val recorded = STORY_VOICES.filter { it.lang == lang && it.engine == RECORDED_VOICE }.map { it.recording }
             assertEquals("$lang", listOf("achernar", "algieba"), recorded)
+        }
+        // A retired storyteller hands its listeners to a voice in the same language.
+        for (v in STORY_VOICES.filter { it.engine == RETIRED_VOICE }) {
+            assertTrue("${v.name} has no successor", STORY_VOICES.any { it.lang == v.lang && it.engine != RETIRED_VOICE && it.recording == v.recording })
         }
         // A recording's address must not change unless the words do.
         val texts = ClassicTales.stories.first().pages(Lang.HI).map { it.text(Lang.HI) }

@@ -6,6 +6,7 @@ import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.util.Log
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.vikash.bedtimestories.data.Lang
@@ -128,9 +129,14 @@ class RecordedStory(context: Context) {
         }
     }
 
-    /** Keeps downloaded stories under a fixed size by dropping the ones played longest ago. */
+    /**
+     * Keeps downloaded stories under a fixed size by dropping the ones played longest ago. Stories
+     * the family saved for offline listening (a ".keep" mark on that voice and language) stay.
+     */
     private fun prune() {
-        val stories = root.walkTopDown().filter { File(it, "index.json").isFile }.sortedBy { it.lastModified() }.toList()
+        val stories = root.walkTopDown().filter { File(it, "index.json").isFile }
+            .filter { !File(it.parentFile?.parentFile, KEEP).exists() }
+            .sortedBy { it.lastModified() }.toList()
         var total = stories.sumOf { d -> d.listFiles()?.sumOf { it.length() } ?: 0 }
         for (d in stories) {
             if (total <= MAX_BYTES) break
@@ -190,6 +196,51 @@ class RecordedStory(context: Context) {
         return ok && play(RecordedPage(file, listOf(0L..0L), CompletableDeferred(true)), 1f) {}
     }
 
+    /** Which voice and language ("achernar/HI") is being saved for offline listening, if any. */
+    var saving by mutableStateOf<String?>(null)
+        private set
+    var saved by mutableIntStateOf(0)
+        private set
+    var saveFailed by mutableStateOf<String?>(null)
+        private set
+
+    /** How many of [stories] (id to page texts) are fully on the phone for [voice] in [lang]. */
+    fun savedCount(voice: String, lang: Lang, stories: List<Pair<String, List<String>>>): Int =
+        stories.count { (id, texts) -> File(dir(voice, lang, id, RecordedText.key(texts)), "index.json").isFile }
+
+    /** Megabytes the saved stories of [voice] in [lang] take on the phone. */
+    fun savedMb(voice: String, lang: Lang): Int =
+        (File(root, "$voice/${lang.name.lowercase()}").walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1_000_000).toInt()
+
+    /** Downloads every one of [stories] for [voice] in [lang], so all of them play without the internet. */
+    fun saveAll(voice: String, lang: Lang, stories: List<Pair<String, List<String>>>) {
+        if (saving != null) return
+        val key = "$voice/${lang.name}"
+        saving = key
+        saveFailed = null
+        scope.launch {
+            File(root, "$voice/${lang.name.lowercase()}").apply { mkdirs(); File(this, KEEP).writeText("saved for offline") }
+            saved = savedCount(voice, lang, stories)
+            for ((id, texts) in stories) {
+                if (File(dir(voice, lang, id, RecordedText.key(texts)), "index.json").isFile) continue
+                val rec = get(voice, lang, id, texts, 0)
+                val ok = rec != null && rec.pages.all { it.ready.await() }
+                if (!ok) { saveFailed = key; break }
+                // The background download marks the story complete just after its last page.
+                for (wait in 0 until 50) { if (File(dir(voice, lang, id, RecordedText.key(texts)), "index.json").isFile) break; delay(100) }
+                saved = savedCount(voice, lang, stories)
+            }
+            saving = null
+        }
+    }
+
+    /** Deletes the stories saved for [voice] in [lang]. They download again when next played. */
+    fun removeSaved(voice: String, lang: Lang) {
+        if (saving != null) return
+        File(root, "$voice/${lang.name.lowercase()}").deleteRecursively()
+        saved = 0
+    }
+
     fun stop() {
         runCatching { player?.stop() }
     }
@@ -198,5 +249,6 @@ class RecordedStory(context: Context) {
         const val TAG = "RecordedStory"
         const val BASE = "https://llassan.com/bedtime-stories/audio"
         const val MAX_BYTES = 250L * 1024 * 1024
+        const val KEEP = ".keep"
     }
 }

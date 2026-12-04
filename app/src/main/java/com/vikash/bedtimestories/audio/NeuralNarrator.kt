@@ -34,6 +34,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.min
 
 /**
@@ -51,15 +52,25 @@ data class StoryVoice(
     val sid: Int,
     val sampleRate: Int,
     val pace: Float,
-    /** For [RECORDED_VOICE]: which recorded voice reads ("achernar" or "algieba"). */
+    /**
+     * Which recordings this voice has (see [RecordedStory]): "achernar" or "algieba" for
+     * [RECORDED_VOICE], and for the English storytellers their own name, since the traditional
+     * tales were recorded ahead of time with them (tools/narration/render_kokoro.py). Phones
+     * that voice a sentence more slowly than it is read would otherwise pause before each one.
+     */
     val recording: String? = null,
 )
 
 /** The engine name for voices that are read by the phone's built-in text-to-speech. */
 const val SYSTEM_VOICE = "system"
 
-/** The engine name for the Hindi storytellers, whose model is downloaded separately. */
-const val HINDI_ENGINE = "kokoro-hi"
+/**
+ * The engine name for storytellers that were retired (Meera and Raghav, the offline Hindi voices
+ * of 1.2.0, and Nicole, Poppy and Teddy in English). Their places in [STORY_VOICES] are kept
+ * because saved choices are positions in it; a saved choice of one moves to the voice whose
+ * recordings are named in its [StoryVoice.recording].
+ */
+const val RETIRED_VOICE = "retired"
 
 /** The engine name for storytellers whose stories were recorded ahead of time (see [RecordedStory]). */
 const val RECORDED_VOICE = "recorded"
@@ -67,11 +78,15 @@ const val RECORDED_VOICE = "recorded"
 private fun recorded(name: String, blurb: String, lang: Lang, voice: String) =
     StoryVoice(name, blurb, lang, RECORDED_VOICE, 0, 24_000, 1f, voice)
 
+private fun retired(name: String, lang: Lang, successor: String) =
+    StoryVoice(name, "", lang, RETIRED_VOICE, 0, 24_000, 1f, successor)
+
 val STORY_VOICES = listOf(
-    StoryVoice("Bella", "Warm and bright", Lang.EN, "kokoro", 1, 24_000, 0.72f),
-    StoryVoice("Nicole", "Soft and hushed", Lang.EN, "kokoro", 2, 24_000, 0.72f),
-    StoryVoice("Emma", "Gentle, British", Lang.EN, "kokoro", 7, 24_000, 0.72f),
-    StoryVoice("George", "Calm, grandfatherly", Lang.EN, "kokoro", 9, 24_000, 0.72f),
+    StoryVoice("Bella", "Warm and bright", Lang.EN, "kokoro", 1, 24_000, 0.72f, "bella"),
+    // Nicole, retired in 1.3.1 with Poppy and Teddy: the tales are recorded with three voices.
+    retired("Nicole", Lang.EN, "bella"),
+    StoryVoice("Emma", "Gentle, British", Lang.EN, "kokoro", 7, 24_000, 0.72f, "emma"),
+    StoryVoice("George", "Calm, grandfatherly", Lang.EN, "kokoro", 9, 24_000, 0.72f, "george"),
     // Only English has a bundled voice whose licence allows this app to ship it;
     // every other language is read by the phone's own text-to-speech voice.
     StoryVoice("फ़ोन की आवाज़", "आपके फ़ोन की हिन्दी आवाज़", Lang.HI, SYSTEM_VOICE, 0, 0, 1f),
@@ -83,18 +98,12 @@ val STORY_VOICES = listOf(
     StoryVoice("ಫೋನ್ ಧ್ವನಿ", "ನಿಮ್ಮ ಫೋನ್‌ನ ಕನ್ನಡ ಧ್ವನಿ", Lang.KN, SYSTEM_VOICE, 0, 0, 1f),
     StoryVoice("ഫോണിന്റെ ശബ്ദം", "നിങ്ങളുടെ ഫോണിലെ മലയാളം ശബ്ദം", Lang.ML, SYSTEM_VOICE, 0, 0, 1f),
     StoryVoice("ਫ਼ੋਨ ਦੀ ਆਵਾਜ਼", "ਤੁਹਾਡੇ ਫ਼ੋਨ ਦੀ ਪੰਜਾਬੀ ਆਵਾਜ਼", Lang.PA, SYSTEM_VOICE, 0, 0, 1f),
-    // Children's voices. Kokoro has no child speakers, so these are grown-up voices made
-    // younger: voiced more slowly, then played faster by the same factor, which raises the
-    // pitch by that much and keeps the calm pace. Bella x1.30 is about 274 Hz and Sarah
-    // x1.25 about 240 Hz, in the range of a young child. They go at the end of this list
-    // because saved choices are positions in it.
-    StoryVoice("Poppy", "A little girl", Lang.EN, "kokoro", 1, 31_200, 0.72f / 1.30f),
-    StoryVoice("Teddy", "A little boy", Lang.EN, "kokoro", 3, 30_000, 0.72f / 1.25f),
-    // Hindi storytellers from Kokoro v1.0 (Apache-2.0). Their model is the on-demand Play
-    // asset pack "hindivoice"; until it is downloaded the phone's own voice reads instead.
-    // The speaker numbers are Kokoro v1.0's: 31 is hf_alpha, 33 is hm_omega.
-    StoryVoice("मीरा", "मीठी, कोमल आवाज़", Lang.HI, HINDI_ENGINE, 31, 24_000, 0.75f),
-    StoryVoice("राघव", "शांत, गहरी आवाज़", Lang.HI, HINDI_ENGINE, 33, 24_000, 0.75f),
+    // Poppy and Teddy, the children's voices (Bella and Sarah played faster), retired in 1.3.1.
+    retired("Poppy", Lang.EN, "bella"),
+    retired("Teddy", Lang.EN, "george"),
+    // Meera and Raghav, retired in 1.3.1: Tara and Arjun read Hindi better (see RETIRED_VOICE).
+    retired("मीरा", Lang.HI, "achernar"),
+    retired("राघव", Lang.HI, "algieba"),
     // Real voices, recorded ahead of time (Google Chirp 3 HD: Achernar and Algieba, chosen in a
     // blind listening test). They read the traditional tales in every Indian language; a story is
     // downloaded the first time it is played and then works offline.
@@ -125,11 +134,8 @@ val STORY_VOICES = listOf(
  * without gaps after the first sentence.
  */
 class NeuralNarrator(private val context: Context) {
-    /** The Hindi storytellers' model, downloaded from Play when a family first picks one. */
-    val hindiPack = VoicePack(context)
     /** The storytellers recorded ahead of time, downloaded per story. */
     val recorded = RecordedStory(context)
-    private fun hindiDir(): File? = hindiPack.dir()
 
     enum class State { IDLE, LOADING, READY, FAILED }
 
@@ -152,10 +158,14 @@ class NeuralNarrator(private val context: Context) {
     private var framesWritten = 0
     private var prefetch: Job? = null
 
+    init {
+        // Meera and Raghav's 90 MB voice (the retired "hindivoice" Play asset pack) is no longer used.
+        scope.launch { File(context.filesDir, "assetpacks").deleteRecursively() }
+    }
+
     /** Starts loading [voice] in the background so it is ready by the time play is pressed. */
     fun warmUp(voice: StoryVoice) {
-        if (voice.engine == SYSTEM_VOICE || voice.engine == RECORDED_VOICE) return
-        if (voice.engine == HINDI_ENGINE && hindiDir() == null) return
+        if (voice.engine != "kokoro") return
         scope.launch { engineFor(voice.engine) }
     }
 
@@ -163,8 +173,7 @@ class NeuralNarrator(private val context: Context) {
     private fun engineFor(id: String): OfflineTts? {
         engines[id]?.let { return it }
         if (id in broken) return null
-        // The Hindi model is not there until its download finishes; that is not a failure.
-        val hindi = if (id == HINDI_ENGINE) hindiDir() ?: return null else null
+        if (id != "kokoro") return null
         return try {
             state = State.LOADING
             val started = System.currentTimeMillis()
@@ -177,26 +186,14 @@ class NeuralNarrator(private val context: Context) {
                 provider = "cpu"
                 debug = false
             }
-            val engine = if (hindi == null) {
-                model.kokoro = OfflineTtsKokoroModelConfig().apply {
-                    this.model = "kokoro/model.int8.onnx"
-                    voices = "kokoro/voices.bin"
-                    tokens = "kokoro/tokens.txt"
-                    this.dataDir = dataDir.absolutePath
-                }
-                // The English model is read straight from the APK.
-                OfflineTts(context.assets, OfflineTtsConfig().apply { this.model = model })
-            } else {
-                model.kokoro = OfflineTtsKokoroModelConfig().apply {
-                    this.model = File(hindi, "model.int8.onnx").path
-                    voices = File(hindi, "voices.bin").path
-                    tokens = File(hindi, "tokens.txt").path
-                    this.dataDir = dataDir.absolutePath
-                    lang = "hi"
-                }
-                // The downloaded model is a plain file on the phone.
-                OfflineTts(null, OfflineTtsConfig().apply { this.model = model })
+            model.kokoro = OfflineTtsKokoroModelConfig().apply {
+                this.model = "kokoro/model.int8.onnx"
+                voices = "kokoro/voices.bin"
+                tokens = "kokoro/tokens.txt"
+                this.dataDir = dataDir.absolutePath
             }
+            // The model is read straight from the APK.
+            val engine = OfflineTts(context.assets, OfflineTtsConfig().apply { this.model = model })
             cacheDir.mkdirs()
             engines[id] = engine
             Log.i(TAG, "voice $id ready in ${System.currentTimeMillis() - started} ms, ${engine.sampleRate()} Hz")
@@ -205,7 +202,7 @@ class NeuralNarrator(private val context: Context) {
         } catch (e: Throwable) {
             Log.w(TAG, "voice $id failed to load", e)
             broken += id
-            state = if (engines.isEmpty() && id != HINDI_ENGINE) State.FAILED else State.READY
+            state = if (engines.isEmpty()) State.FAILED else State.READY
             null
         }
     }
@@ -273,7 +270,7 @@ class NeuralNarrator(private val context: Context) {
      * available, so the caller can fall back. Cancelling stops the audio at once.
      */
     suspend fun speak(text: String, voice: StoryVoice, speed: Float, onSentence: (start: Int, end: Int) -> Unit): Boolean {
-        if (voice.engine == SYSTEM_VOICE || voice.engine == RECORDED_VOICE) return false
+        if (voice.engine != "kokoro") return false
         val parts = Sentences.split(text)
         return try {
             coroutineScope {
@@ -286,8 +283,10 @@ class NeuralNarrator(private val context: Context) {
                         val pcm = jobs[i].await()
                         buffering = false
                         onSentence(parts[i].start, parts[i].end)
-                        play(pcm, voice.sampleRate)
-                        delay(450) // a breath between sentences
+                        play(trimmed(pcm, voice.sampleRate), voice.sampleRate)
+                        // A short breath between sentences. Kokoro puts ~0.3 s of silence around
+                        // every sentence, which is trimmed off above so the pause is only this.
+                        if (i < parts.size - 1) delay(BREATH_MS)
                     }
                 } finally {
                     buffering = false
@@ -303,10 +302,23 @@ class NeuralNarrator(private val context: Context) {
         }
     }
 
+    /**
+     * [pcm] without the silence the voice adds before and after a sentence, keeping a few
+     * milliseconds so the first and last sounds are not clipped.
+     */
+    private fun trimmed(pcm: ShortArray, rate: Int): ShortArray {
+        val quiet = (Short.MAX_VALUE * 0.01f).toInt()
+        val first = pcm.indexOfFirst { abs(it.toInt()) > quiet }
+        if (first < 0) return pcm
+        val last = pcm.indexOfLast { abs(it.toInt()) > quiet }
+        val margin = rate * 40 / 1000
+        return pcm.copyOfRange((first - margin).coerceAtLeast(0), (last + margin + 1).coerceAtMost(pcm.size))
+    }
+
     /** Voices these texts ahead of time, quietly, so they start instantly later. */
     fun prepare(texts: List<String>, voice: StoryVoice, speed: Float) {
         prefetch?.cancel()
-        if (voice.engine == SYSTEM_VOICE || voice.engine == RECORDED_VOICE) return
+        if (voice.engine != "kokoro") return
         prefetch = scope.launch {
             for (text in texts) for (s in Sentences.split(text)) {
                 ensureActive()
@@ -380,7 +392,6 @@ class NeuralNarrator(private val context: Context) {
     }
 
     fun release() {
-        hindiPack.release()
         recorded.stop()
         scope.coroutineContext[Job]?.cancel()
         runCatching { track?.release() }
@@ -395,6 +406,8 @@ class NeuralNarrator(private val context: Context) {
 
     private companion object {
         const val TAG = "Storyteller"
+        // With the 40 ms kept on each side of a sentence, about a third of a second in all.
+        const val BREATH_MS = 250L
         const val MAX_CACHE_BYTES = 200L * 1024 * 1024
     }
 }

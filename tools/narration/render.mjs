@@ -35,6 +35,7 @@ const breath = (sleepy) => (sleepy ? 0.9 : 0.6);
 const LEAD = 0.15, TAIL = 0.2;
 
 const stories = JSON.parse(readFileSync(join(here, "../../app/build/narration/stories.json"), "utf8"))
+  .filter((s) => s.lang in LOCALE) // English is recorded by render_kokoro.py
   .filter((s) => !only("lang") || only("lang").includes(s.lang))
   .filter((s) => !only("story") || only("story").includes(s.story));
 const voices = Object.keys(VOICES).filter((v) => !only("voice") || only("voice").includes(v));

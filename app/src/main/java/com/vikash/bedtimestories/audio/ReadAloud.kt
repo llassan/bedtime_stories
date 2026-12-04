@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.vikash.bedtimestories.AppState
 import com.vikash.bedtimestories.SleepMode
+import com.vikash.bedtimestories.data.ClassicTales
 import com.vikash.bedtimestories.data.Lang
 import com.vikash.bedtimestories.data.Story
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +55,10 @@ class ReadAloud(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 
+    /** Whether [teller] has a recording of [story] to download (or already downloaded). */
+    fun hasRecording(teller: StoryVoice, story: Story) =
+        teller.engine == RECORDED_VOICE || (teller.recording != null && teller.engine == "kokoro" && ClassicTales.stories.any { it.id == story.id })
+
     /** Starts reading [story] at page [from], with the parent's recordings when [myVoice] is on. */
     fun start(story: Story, from: Int, myVoice: Boolean) {
         job?.cancel()
@@ -68,18 +73,14 @@ class ReadAloud(
         job = scope.launch {
             // A recorded storyteller: fetch the whole story first (once), so it keeps playing
             // with the phone locked and offline. Without it the offline voices read instead.
+            // The English storytellers have recordings of the traditional tales only; the original
+            // stories say the child's name, so the phone voices those itself.
             val texts = pages.map { app.text(it) }
-            val recording = if (teller.engine == RECORDED_VOICE && !(myVoice && voice.count(voiceKey) > 0)) {
+            val recording = if (hasRecording(teller, story) && !(myVoice && voice.count(voiceKey) > 0)) {
                 recorded.get(teller.recording!!, lang, story.id, texts, from)
             } else null
             val sentences = if (recording != null) RecordedText.sentences(texts) else emptyList()
             standingIn = teller.engine == RECORDED_VOICE && recording == null && !(myVoice && voice.count(voiceKey) > 0)
-            // Who reads when the recording is not available: Meera for Hindi if her voice is on
-            // the phone, otherwise the phone's own voice.
-            val stand = if (teller.engine == RECORDED_VOICE && lang == Lang.HI && neural.hindiPack.state == VoicePack.State.READY) {
-                STORY_VOICES.first { it.engine == HINDI_ENGINE }
-            } else teller
-            val standSpeed = stand.pace * (if (app.slowVoice) 0.84f else 1f)
             var p = from
             while (isActive) {
                 if (p != page) {
@@ -103,7 +104,7 @@ class ReadAloud(
                 } else {
                     // No recording (or this page could not be fetched): the offline voices read it.
                     // The storyteller first; the phone's own voice only if that cannot run here.
-                    neural.speak(text, stand, standSpeed) { s, e -> highlight = s to e } ||
+                    neural.speak(text, teller, app.speed) { s, e -> highlight = s to e } ||
                         narrator.speak(text, app.slowVoice, app.lang.locale) { s, e -> highlight = s to e }
                 }
                 highlight = null

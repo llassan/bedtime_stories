@@ -30,8 +30,8 @@ android {
         applicationId = "com.vikash.bedtimestories"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.3.1"
         // The neural voice is too slow to be useful on 32-bit devices.
         ndk { abiFilters += "arm64-v8a" }
         manifestPlaceholders["admobAppId"] = testAppId
@@ -74,8 +74,6 @@ android {
         compose = true
         buildConfig = true
     }
-    // The Hindi storytellers' voice, downloaded from Play only when a family picks one.
-    assetPacks += listOf(":hindivoice")
 }
 
 dependencies {
@@ -83,7 +81,8 @@ dependencies {
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
 
     implementation(libs.play.services.ads)
-    implementation(libs.play.asset.delivery)
+    // The ads library pulls in fragment 1.1.0, which Play flags as outdated.
+    implementation(libs.androidx.fragment)
     testImplementation("junit:junit:4.13.2")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

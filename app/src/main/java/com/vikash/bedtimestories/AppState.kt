@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.vikash.bedtimestories.audio.RECORDED_VOICE
+import com.vikash.bedtimestories.audio.RETIRED_VOICE
 import com.vikash.bedtimestories.audio.STORY_VOICES
 import com.vikash.bedtimestories.audio.StoryVoice
 import com.vikash.bedtimestories.data.ClassicTales
@@ -98,7 +99,13 @@ class AppState(context: Context) {
     /** The voice last chosen for a language, or the first one that speaks it. */
     private fun savedVoice(l: Lang): Int {
         val saved = prefs.getInt("voice_" + l.name, -1)
-        if (saved in STORY_VOICES.indices && STORY_VOICES[saved].lang == l) return saved
+        if (saved in STORY_VOICES.indices && STORY_VOICES[saved].lang == l) {
+            val v = STORY_VOICES[saved]
+            if (v.engine != RETIRED_VOICE) return saved
+            // A retired storyteller: move the choice to the voice that took over.
+            val next = STORY_VOICES.indexOfFirst { it.lang == l && it.engine != RETIRED_VOICE && it.recording == v.recording }
+            if (next >= 0) { prefs.edit().putInt("voice_" + l.name, next).apply(); return next }
+        }
         // Until a family picks one, a recorded storyteller reads where the language has one.
         return STORY_VOICES.indexOfFirst { it.lang == l && it.engine == RECORDED_VOICE }.takeIf { it >= 0 }
             ?: STORY_VOICES.indexOfFirst { it.lang == l }
