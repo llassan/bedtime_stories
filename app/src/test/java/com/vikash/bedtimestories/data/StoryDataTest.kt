@@ -60,4 +60,21 @@ class StoryDataTest {
         assertEquals(RecordedText.key(texts), RecordedText.key(texts.toList()))
         assertTrue(RecordedText.key(texts) != RecordedText.key(texts.dropLast(1)))
     }
+
+    @Test
+    fun theNameStartsASentenceAndStaysInIt() {
+        val page = "At the pond, a frog held the button. {name} smiled gently. “Thank you, {name},” said the Moon."
+        val parts = RecordedText.sentences(listOf(page)).single()
+        assertEquals(listOf("At the pond, a frog held the button.", "{name} smiled gently.", "Thank you, {name}, said the Moon."), parts.map { it.spoken })
+        assertEquals("{name} smiled gently.", page.substring(parts[1].start, parts[1].end))
+    }
+
+    @Test
+    fun everyNameInTheStoriesAboutTheChildIsInASentence() {
+        for (story in StoryLibrary.stories) for (page in story.pages(Lang.EN)) {
+            val text = page.text(Lang.EN)
+            val said = RecordedText.sentences(listOf(text)).single().sumOf { it.spoken.split("{name}").size - 1 }
+            assertEquals("${story.id}: $text", text.split("{name}").size - 1, said)
+        }
+    }
 }

@@ -5,6 +5,7 @@ import android.content.res.AssetManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.PlaybackParams
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -315,6 +316,50 @@ class NeuralNarrator(private val context: Context) {
         return pcm.copyOfRange((first - margin).coerceAtLeast(0), (last + margin + 1).coerceAtMost(pcm.size))
     }
 
+    /**
+     * The child's name (with what follows it, such as "," or "'s") in [voice], at the pace the
+     * stories about the child were recorded at, to be put into a recorded page. Null if the voice
+     * cannot run here.
+     */
+    suspend fun voiceName(text: String, voice: StoryVoice): ShortArray? {
+        if (voice.engine != "kokoro") return null
+        return try {
+            withContext(synth) { trimmed(pcmFor(Sentences.spoken(text), voice, voice.pace), voice.sampleRate) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "could not voice the name", e)
+            null
+        }
+    }
+
+    /** Voices the child's name ahead of time for the stories about the child. */
+    fun prepareName(name: String, voice: StoryVoice) {
+        if (voice.engine != "kokoro" || name.isBlank()) return
+        scope.launch {
+            for (after in listOf("", ",", ".", "'s")) if (runCatching { pcmFor(Sentences.spoken(name + after), voice, voice.pace) }.isFailure) return@launch
+        }
+    }
+
+    /**
+     * Plays a page already put together ([pcm] at [rate]) at [speed] and suspends until it has
+     * been heard. [onMark] is told which of [marks] (sample positions where sentences start) has
+     * been reached. Returns false if it could not be played.
+     */
+    suspend fun playPcm(pcm: ShortArray, rate: Int, speed: Float, marks: IntArray, onMark: (Int) -> Unit): Boolean = try {
+        var last = -1
+        play(pcm, rate, speed) { heard ->
+            val i = marks.indexOfLast { heard >= it }.coerceAtLeast(0)
+            if (i != last) { last = i; onMark(i) }
+        }
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Log.w(TAG, "could not play a page", e)
+        false
+    }
+
     /** Voices these texts ahead of time, quietly, so they start instantly later. */
     fun prepare(texts: List<String>, voice: StoryVoice, speed: Float) {
         prefetch?.cancel()
@@ -329,7 +374,8 @@ class NeuralNarrator(private val context: Context) {
         }
     }
 
-    private suspend fun play(pcm: ShortArray, rate: Int) = withContext(Dispatchers.IO) {
+    /** Plays [pcm] at [speed] until it has been heard; [onHeard] is told how many samples of it have been. */
+    private suspend fun play(pcm: ShortArray, rate: Int, speed: Float = 1f, onHeard: ((Int) -> Unit)? = null) = withContext(Dispatchers.IO) {
         if (trackRate != rate) {
             runCatching { track?.release() }
             track = null
@@ -338,6 +384,8 @@ class NeuralNarrator(private val context: Context) {
         val t = track ?: newTrack(rate).also { track = it; trackRate = rate }
         var finished = false
         try {
+            runCatching { if (t.playbackParams.speed != speed) t.playbackParams = PlaybackParams().setSpeed(speed).setPitch(1f) }
+            val base = framesWritten
             t.play()
             var offset = 0
             while (offset < pcm.size) {
@@ -346,10 +394,14 @@ class NeuralNarrator(private val context: Context) {
                 if (n <= 0) break
                 offset += n
                 framesWritten += n
+                onHeard?.invoke(t.playbackHeadPosition - base)
             }
             // write() returns once the audio is queued; wait until it has actually been heard.
-            val deadline = System.currentTimeMillis() + pcm.size * 1000L / rate + 1500
-            while (isActive && t.playbackHeadPosition < framesWritten && System.currentTimeMillis() < deadline) delay(20)
+            val deadline = System.currentTimeMillis() + (pcm.size * 1000L / rate / speed).toLong() + 1500
+            while (isActive && t.playbackHeadPosition < framesWritten && System.currentTimeMillis() < deadline) {
+                onHeard?.invoke(t.playbackHeadPosition - base)
+                delay(20)
+            }
             ensureActive()
             finished = true
         } finally {

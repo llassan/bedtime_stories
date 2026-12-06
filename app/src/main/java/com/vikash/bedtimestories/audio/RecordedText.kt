@@ -8,8 +8,22 @@ import java.security.MessageDigest
  * and the app never plays audio that no longer matches the page.
  */
 object RecordedText {
-    /** The sentences of each page, as the voice says them. */
-    fun sentences(pages: List<String>): List<List<Sentence>> = pages.map { Sentences.split(it) }
+    /**
+     * The sentences of each page, as the voice says them. Pages of the stories about the child
+     * keep `{name}` where the name goes: it splits as a word that starts a sentence, and the
+     * sentence keeps the placeholder, so the recording is the same whatever the child is called.
+     */
+    fun sentences(pages: List<String>): List<List<Sentence>> = pages.map(::sentencesOf)
+
+    private fun sentencesOf(page: String): List<Sentence> {
+        if (NAME !in page) return Sentences.split(page)
+        // Same length as the placeholder, so every position stays where it is in [page].
+        return Sentences.split(page.replace(NAME, "Nnnnnn")).map {
+            Sentence(it.start, it.end, Sentences.spoken(page.substring(it.start, it.end)))
+        }
+    }
+
+    const val NAME = "{name}"
 
     /** A short fingerprint of the spoken text, used in the recording's address. */
     fun key(pages: List<String>): String {

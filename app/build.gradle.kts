@@ -30,8 +30,8 @@ android {
         applicationId = "com.vikash.bedtimestories"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.3.1"
+        versionCode = 7
+        versionName = "1.3.2"
         // The neural voice is too slow to be useful on 32-bit devices.
         ndk { abiFilters += "arm64-v8a" }
         manifestPlaceholders["admobAppId"] = testAppId

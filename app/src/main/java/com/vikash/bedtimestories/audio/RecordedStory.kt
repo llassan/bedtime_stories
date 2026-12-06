@@ -28,8 +28,28 @@ import java.net.URL
 /**
  * One recorded page: its audio file, where each sentence starts and ends (milliseconds), and
  * whether the file has arrived yet (pages download while earlier ones play).
+ *
+ * A page of a story about the child is recorded around the child's name instead: [seq] is what to
+ * play in order (pieces of the file, pauses, and the name, which the phone voices), and [starts]
+ * says where in [seq] each sentence begins.
  */
-class RecordedPage(val file: File, val sentences: List<LongRange>, val ready: CompletableDeferred<Boolean>)
+class RecordedPage(
+    val file: File,
+    val sentences: List<LongRange>,
+    val ready: CompletableDeferred<Boolean>,
+    val seq: List<Bit>? = null,
+    val starts: List<Int> = emptyList(),
+)
+
+/** One step of a page recorded around the child's name. */
+sealed interface Bit {
+    /** A piece of the page's file, in milliseconds. */
+    data class Clip(val start: Long, val end: Long) : Bit
+    /** A pause, in milliseconds. */
+    data class Gap(val ms: Int) : Bit
+    /** The child's name, followed by [after] (such as "," or "'s"), voiced on the phone. */
+    data class Name(val after: String) : Bit
+}
 
 /** A story recorded by one voice in one language. */
 class Recording(val pages: List<RecordedPage>)
@@ -108,7 +128,18 @@ class RecordedStory(context: Context) {
             val file = File(dir, p.getString("file"))
             val s = p.getJSONArray("sentences")
             val ready = CompletableDeferred<Boolean>().apply { if (file.length() > 0) complete(true) }
-            RecordedPage(file, (0 until s.length()).map { j -> s.getJSONArray(j).let { it.getLong(0)..it.getLong(1) } }, ready)
+            val seq = p.optJSONArray("seq")?.let { a ->
+                (0 until a.length()).map { j ->
+                    val b = a.getJSONObject(j)
+                    when {
+                        b.has("clip") -> b.getJSONArray("clip").let { Bit.Clip(it.getLong(0), it.getLong(1)) }
+                        b.has("gap") -> Bit.Gap(b.getInt("gap"))
+                        else -> Bit.Name(b.getString("name"))
+                    }
+                }
+            }
+            val starts = p.optJSONArray("starts")?.let { a -> (0 until a.length()).map { a.getInt(it) } }.orEmpty()
+            RecordedPage(file, (0 until s.length()).map { j -> s.getJSONArray(j).let { it.getLong(0)..it.getLong(1) } }, ready, seq, starts)
         })
     }.getOrNull()
 
@@ -145,14 +176,67 @@ class RecordedStory(context: Context) {
         }
     }
 
+    /** Waits until [page] has downloaded. False if it could not be. */
+    suspend fun await(page: RecordedPage): Boolean {
+        val waiting = !page.ready.isCompleted
+        if (waiting) downloading = true
+        try { return page.ready.await() } finally { if (waiting) downloading = false }
+    }
+
+    /**
+     * A page recorded around the child's name, put together with [names] (the name voiced on the
+     * phone, by what follows it). Returns the samples and where each sentence starts in them, or
+     * null if the page cannot be decoded at [rate].
+     */
+    fun splice(page: RecordedPage, names: Map<String, ShortArray>, rate: Int): Pair<ShortArray, IntArray>? = try {
+        val seq = page.seq!!
+        val (audio, decodedRate) = Mp3.decode(page.file)
+        if (decodedRate != rate) {
+            Log.w(TAG, "${page.file} is $decodedRate Hz, not $rate")
+            null
+        } else {
+            val parts = seq.map { bit ->
+                when (bit) {
+                    is Bit.Gap -> ShortArray(bit.ms * rate / 1000)
+                    is Bit.Name -> names[bit.after] ?: ShortArray(0)
+                    is Bit.Clip -> clip(audio, bit, rate)
+                }
+            }
+            val at = IntArray(parts.size)
+            for (i in 1 until parts.size) at[i] = at[i - 1] + parts[i - 1].size
+            val out = ShortArray(parts.sumOf { it.size })
+            parts.forEachIndexed { i, part -> part.copyInto(out, at[i]) }
+            out to page.starts.map { at.getOrElse(it) { 0 } }.toIntArray()
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "could not put the name into ${page.file}", e)
+        null
+    }
+
+    /**
+     * One piece of a page. The pieces sit 0.3 s apart in the file, so the cut looks a little
+     * either side of where the index says and keeps just the sound: decoders differ by a few
+     * dozen milliseconds in where they start.
+     */
+    private fun clip(audio: ShortArray, bit: Bit.Clip, rate: Int): ShortArray {
+        val from = ((bit.start - 120) * rate / 1000).toInt().coerceIn(0, audio.size)
+        val to = ((bit.end + 120) * rate / 1000).toInt().coerceIn(from, audio.size)
+        val quiet = (Short.MAX_VALUE * 0.01f).toInt()
+        var first = from
+        while (first < to && kotlin.math.abs(audio[first].toInt()) <= quiet) first++
+        var last = to - 1
+        while (last > first && kotlin.math.abs(audio[last].toInt()) <= quiet) last--
+        if (first >= to) return audio.copyOfRange((bit.start * rate / 1000).toInt().coerceIn(0, audio.size), (bit.end * rate / 1000).toInt().coerceIn(0, audio.size))
+        val margin = rate * 40 / 1000
+        return audio.copyOfRange((first - margin).coerceAtLeast(from), (last + margin + 1).coerceAtMost(to))
+    }
+
     /**
      * Plays one page and suspends until it ends. [onSentence] is told which sentence is being
      * heard. Returns false if the page could not be played. Cancelling stops it at once.
      */
     suspend fun play(page: RecordedPage, speed: Float, onSentence: (Int) -> Unit): Boolean {
-        val waiting = !page.ready.isCompleted
-        if (waiting) downloading = true
-        try { if (!page.ready.await()) return false } finally { if (waiting) downloading = false }
+        if (!await(page)) return false
         val mp = MediaPlayer()
         player = mp
         return try {

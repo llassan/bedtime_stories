@@ -44,7 +44,7 @@ object Sentences {
 
     private fun startsSentence(c: Char) = c.isUpperCase() || c == '“' || (c.isLetter() && !c.isLowerCase())
 
-    private fun spoken(s: String) = s
+    internal fun spoken(s: String) = s
         .replace("“", "").replace("”", "")
         .replace('’', '\'')
         .replace("...", ", ")

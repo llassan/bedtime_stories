@@ -32,9 +32,9 @@ STORIES ABOUT YOUR CHILD
 Type your child's name, choose a boy or a girl, and pick how their character looks: skin, hair and pyjamas. The English bedtime stories are then told about them, and they appear in the pictures. A story maker lets you pick a friend, a place and a lesson to create new stories of your own.
 
 READ TO ME
-• English stories are read by three storytellers, Bella, Emma and George; the traditional tales are recorded ahead of time and play smoothly on any phone
+• English stories are read by three storytellers, Bella, Emma and George. Every story is recorded ahead of time and plays smoothly on any phone; in the stories about your child, the storyteller says your child's name
 • Tara and Arjun, real recorded voices, read the traditional tales in Hindi, Marathi, Gujarati, Tamil, Telugu, Bengali, Kannada, Malayalam and Punjabi
-• Other languages are read by your phone's own voice
+• Your phone's own voice can read any language too
 • In English, the sentence being read lights up, so early readers can follow along
 • Pages turn by themselves, and the story keeps playing with the screen locked
 • An extra-slow reading pace for very sleepy listeners
@@ -56,7 +56,7 @@ RESPECTFUL BY DESIGN
 • Free and open-source software
 
 A NOTE ON VOICES
-English narration is built in and works offline. Tara and Arjun download each story the first time it plays (about 1 to 3 MB), and then it plays offline too; you can also save all stories at once. For other languages the app uses the text-to-speech voice installed on your phone; if you hear nothing, install that language in your phone's Text-to-speech settings.
+Every story is recorded: each one downloads the first time it plays (about 1 to 3 MB) and then plays offline. You can also save every story at once for listening without internet. In the stories about your child, the name is said on the phone itself and never leaves it; stories you make in the story maker are voiced on the phone and always work offline. If you choose your phone's own voice and hear nothing, install that language in your phone's Text-to-speech settings.
 
 Sweet dreams.
 ```

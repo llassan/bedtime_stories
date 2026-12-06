@@ -44,6 +44,7 @@ import com.vikash.bedtimestories.audio.NeuralNarrator
 import com.vikash.bedtimestories.audio.RECORDED_VOICE
 import com.vikash.bedtimestories.audio.RecordedStory
 import com.vikash.bedtimestories.data.ClassicTales
+import com.vikash.bedtimestories.data.StoryLibrary
 import com.vikash.bedtimestories.audio.RETIRED_VOICE
 import com.vikash.bedtimestories.audio.SYSTEM_VOICE
 import com.vikash.bedtimestories.audio.STORY_VOICES
@@ -71,10 +72,10 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
             )
         }
         if (app.lang == Lang.EN && app.storyVoice.recording != null) {
-            // English: the traditional tales are recorded with these storytellers; the original
-            // stories say the child's name, so the phone still voices those.
+            // English: every built-in story is recorded with these storytellers; in the stories
+            // about the child, the phone voices only the name and puts it into the recording.
             Text(
-                "The traditional tales are recorded ahead of time, so they play smoothly on any phone. Each one downloads the first time it plays (about 2 MB), then works without internet. Stories with your child’s name are voiced on the phone.",
+                "Every story is recorded ahead of time, so it plays smoothly on any phone; in the stories about your child, the phone says the name. Each story downloads the first time it plays (about 2 MB), then works without internet.",
                 color = Mist,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -167,14 +168,15 @@ fun VoicePicker(app: AppState, neural: NeuralNarrator, narrator: Narrator, modif
 }
 
 /**
- * Saves every traditional tale read by the chosen recorded storyteller, so the whole library
+ * Saves every recorded story read by the chosen storyteller (in English, the stories about the child too), so the whole library
  * plays without the internet (otherwise each story downloads the first time it is played).
  */
 @Composable
 private fun SaveForOffline(app: AppState, rec: RecordedStory, voice: String) {
     val lang = app.lang
     val stories = remember(lang) {
-        ClassicTales.stories.filter { it.has(lang) }.map { s -> s.id to s.pages(lang).map { app.text(it) } }
+        // The text as recorded: the stories about the child keep `{name}`, which the phone fills in.
+        (ClassicTales.stories + StoryLibrary.stories).filter { it.has(lang) }.map { s -> s.id to s.pages(lang).map { it.text(lang) } }
     }
     val key = "$voice/${lang.name}"
     val busy = rec.saving == key
@@ -188,15 +190,15 @@ private fun SaveForOffline(app: AppState, rec: RecordedStory, voice: String) {
             Column(Modifier.weight(1f)) {
                 Text(
                     when {
-                        busy -> if (lang == Lang.EN) "Saving the tales…" else app.t("Saving stories…", "कहानियाँ सहेजी जा रही हैं…")
-                        all -> if (lang == Lang.EN) "All the traditional tales are saved on this phone." else app.t("All stories are saved on this phone.", "सारी कहानियाँ इस फ़ोन पर सहेजी हुई हैं।")
+                        busy -> if (lang == Lang.EN) "Saving the stories…" else app.t("Saving stories…", "कहानियाँ सहेजी जा रही हैं…")
+                        all -> if (lang == Lang.EN) "All the stories are saved on this phone." else app.t("All stories are saved on this phone.", "सारी कहानियाँ इस फ़ोन पर सहेजी हुई हैं।")
                         rec.saveFailed == key -> app.t("Could not save. Check the internet and try again.", "सहेजा नहीं जा सका। इंटरनेट देखकर फिर कोशिश करें।")
-                        else -> if (lang == Lang.EN) "Save all the traditional tales for listening without internet" else app.t("Save all stories for listening without internet", "सारी कहानियाँ बिना इंटरनेट सुनने के लिए सहेजें")
+                        else -> if (lang == Lang.EN) "Save all the stories for listening without internet" else app.t("Save all stories for listening without internet", "सारी कहानियाँ बिना इंटरनेट सुनने के लिए सहेजें")
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (rec.saveFailed == key && !busy && !all) Rose else Cream,
                 )
-                val size = if (all) "${rec.savedMb(voice, lang)} MB" else when (lang) { Lang.HI -> "≈ 60 MB"; Lang.EN -> "≈ 60 MB"; else -> "≈ 15 MB" }
+                val size = if (all) "${rec.savedMb(voice, lang)} MB" else when (lang) { Lang.HI -> "≈ 60 MB"; Lang.EN -> "≈ 80 MB"; else -> "≈ 15 MB" }
                 Text("$count / ${stories.size} · $size", color = Mist, style = MaterialTheme.typography.bodySmall)
             }
             when {

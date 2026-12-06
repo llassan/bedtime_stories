@@ -171,8 +171,11 @@ fun ReaderScreen(app: AppState, story: Story, narrator: Narrator, neural: Neural
     // Voice the rest of the story ahead of time so later pages start without a wait.
     LaunchedEffect(pager.settledPage, app.voice, app.slowVoice, myVoice, app.lang) {
         val from = pager.settledPage
-        // Not for a story the storyteller has a recording of: that is downloaded instead.
-        if (from < pages.size && !player.hasRecording(app.storyVoice, story)) {
+        // Not for a story the storyteller has a recording of: that is downloaded instead, and
+        // only the child's name is voiced on the phone, for the stories about the child.
+        if (player.hasRecording(app.storyVoice, story)) {
+            if (pages.any { "{name}" in it.text(app.lang) }) neural.prepareName(app.childName, app.storyVoice)
+        } else if (from < pages.size) {
             val ahead = pages.drop(from).filterIndexed { i, _ -> !(myVoice && voice.has(voiceKey, from + i)) }
             neural.prepare(ahead.map { app.text(it) }, app.storyVoice, app.speed)
         }

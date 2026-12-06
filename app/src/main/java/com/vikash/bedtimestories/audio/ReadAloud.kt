@@ -9,6 +9,7 @@ import com.vikash.bedtimestories.SleepMode
 import com.vikash.bedtimestories.data.ClassicTales
 import com.vikash.bedtimestories.data.Lang
 import com.vikash.bedtimestories.data.Story
+import com.vikash.bedtimestories.data.StoryLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Reads a story aloud page after page. It runs outside the screen's composition,
@@ -55,9 +57,14 @@ class ReadAloud(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 
-    /** Whether [teller] has a recording of [story] to download (or already downloaded). */
+    /**
+     * Whether [teller] has a recording of [story] to download (or already downloaded). The English
+     * storytellers recorded the traditional tales and the stories about the child (around the
+     * child's name, which the phone voices and puts in), not the ones made in the story maker.
+     */
     fun hasRecording(teller: StoryVoice, story: Story) =
-        teller.engine == RECORDED_VOICE || (teller.recording != null && teller.engine == "kokoro" && ClassicTales.stories.any { it.id == story.id })
+        teller.engine == RECORDED_VOICE || (teller.recording != null && teller.engine == "kokoro" && !story.custom &&
+            (ClassicTales.stories.any { it.id == story.id } || StoryLibrary.stories.any { it.id == story.id }))
 
     /** Starts reading [story] at page [from], with the parent's recordings when [myVoice] is on. */
     fun start(story: Story, from: Int, myVoice: Boolean) {
@@ -73,13 +80,16 @@ class ReadAloud(
         job = scope.launch {
             // A recorded storyteller: fetch the whole story first (once), so it keeps playing
             // with the phone locked and offline. Without it the offline voices read instead.
-            // The English storytellers have recordings of the traditional tales only; the original
-            // stories say the child's name, so the phone voices those itself.
-            val texts = pages.map { app.text(it) }
+            // Recordings are of the text with `{name}` left in, so they are the same for every child.
+            val templates = pages.map { it.text(lang) }
             val recording = if (hasRecording(teller, story) && !(myVoice && voice.count(voiceKey) > 0)) {
-                recorded.get(teller.recording!!, lang, story.id, texts, from)
+                recorded.get(teller.recording!!, lang, story.id, templates, from)
             } else null
-            val sentences = if (recording != null) RecordedText.sentences(texts) else emptyList()
+            val sentences = if (recording != null) RecordedText.sentences(templates) else emptyList()
+            // Where a sentence of the recording sits on the page the child sees.
+            fun mark(p: Int, i: Int) {
+                sentences[p].getOrNull(i)?.let { highlight = filled(templates[p], it.start) to filled(templates[p], it.end) }
+            }
             standingIn = teller.engine == RECORDED_VOICE && recording == null && !(myVoice && voice.count(voiceKey) > 0)
             var p = from
             while (isActive) {
@@ -97,9 +107,9 @@ class ReadAloud(
                 val own = voice.file(voiceKey, p)
                 val ok = if (myVoice && own.length() > 0) {
                     voice.play(own)
-                } else if (recording != null && recorded.play(recording.pages[p], if (app.slowVoice) 0.88f else 1f) { i ->
-                        sentences[p].getOrNull(i)?.let { highlight = it.start to it.end }
-                    }) {
+                } else if (recording != null && recording.pages[p].seq != null && spliced(recording.pages[p], teller) { i -> mark(p, i) }) {
+                    true
+                } else if (recording != null && recording.pages[p].seq == null && recorded.play(recording.pages[p], if (app.slowVoice) 0.88f else 1f) { i -> mark(p, i) }) {
                     true
                 } else {
                     // No recording (or this page could not be fetched): the offline voices read it.
@@ -117,6 +127,33 @@ class ReadAloud(
                 p++
             }
         }
+    }
+
+    /**
+     * Plays a page recorded around the child's name: the name is voiced on the phone by the same
+     * storyteller and put into the recording. False if that cannot be done, so another voice reads.
+     */
+    private suspend fun spliced(page: RecordedPage, teller: StoryVoice, onSentence: (Int) -> Unit): Boolean {
+        if (!recorded.await(page)) return false
+        val name = app.childName.trim()
+        val names = HashMap<String, ShortArray>()
+        for (bit in page.seq.orEmpty()) if (bit is Bit.Name && bit.after !in names) {
+            names[bit.after] = if (name.isEmpty()) ShortArray(0) else neural.voiceName(name + bit.after, teller) ?: return false
+        }
+        val (pcm, marks) = withContext(Dispatchers.Default) { recorded.splice(page, names, teller.sampleRate) } ?: return false
+        return neural.playPcm(pcm, teller.sampleRate, if (app.slowVoice) 0.88f else 1f, marks, onSentence)
+    }
+
+    /** Where position [at] of [template] lands once `{name}` is replaced by the child's name. */
+    private fun filled(template: String, at: Int): Int {
+        val grow = app.childName.length - RecordedText.NAME.length
+        var shift = 0
+        var i = template.indexOf(RecordedText.NAME)
+        while (i in 0 until at) {
+            shift += grow
+            i = template.indexOf(RecordedText.NAME, i + RecordedText.NAME.length)
+        }
+        return at + shift
     }
 
     /** Stops at once, mid-sentence. */
