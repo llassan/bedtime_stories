@@ -97,6 +97,7 @@ class ReadAloud(
                     page = p
                     turn++
                 }
+                app.savePage(story.id, p, pages.size)
                 if (p >= pages.size) {
                     // "The End": stop, and go to sleep if the timer was waiting for the story to finish.
                     if (app.sleepMode == SleepMode.END) app.triggerGoodnight() else app.playing = false

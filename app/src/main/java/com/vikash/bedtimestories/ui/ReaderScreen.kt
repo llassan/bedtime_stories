@@ -52,6 +52,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -110,7 +112,12 @@ fun ReaderScreen(app: AppState, story: Story, narrator: Narrator, neural: Neural
     val pages = story.pages(app.lang)
     // A parent's recordings belong to the version of the story being read.
     val voiceKey = story.voiceKey(app.lang)
-    val pager = rememberPagerState { pages.size + 1 } // the extra page is "The End"
+    // Coming back to a story that is still playing follows the player; otherwise the story opens
+    // on the page it was left on.
+    val joined = remember { app.playing && player.storyId == story.id }
+    val pager = rememberPagerState(
+        initialPage = if (joined) player.page.coerceIn(0, pages.size) else app.savedPage(story.id, pages.size),
+    ) { pages.size + 1 } // the extra page is "The End"
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val view = LocalView.current
@@ -145,9 +152,15 @@ fun ReaderScreen(app: AppState, story: Story, narrator: Narrator, neural: Neural
 
     // Reading aloud runs in [ReadAloud], outside this screen, so it carries on with the phone
     // locked. Pressing play (or changing the voice while playing) starts it at this page.
+    val firstRun = remember { booleanArrayOf(true) }
     LaunchedEffect(app.playing, myVoice, app.voice, app.slowVoice) {
+        val first = firstRun[0]
+        firstRun[0] = false
+        if (first && joined) return@LaunchedEffect // already reading this story: carry on
         if (app.playing) player.start(story, pager.settledPage, myVoice)
     }
+    // Remember the page, so the story opens here next time.
+    LaunchedEffect(pager.settledPage) { app.savePage(story.id, pager.settledPage, pages.size) }
     // Swiping to another page while it plays carries on reading from there.
     LaunchedEffect(pager.settledPage) {
         if (app.playing && player.storyId == story.id && pager.settledPage != player.page) {
@@ -185,8 +198,8 @@ fun ReaderScreen(app: AppState, story: Story, narrator: Narrator, neural: Neural
     LaunchedEffect(pager.currentPage) { stopRecording() }
 
     val busy = app.playing || recording
-    DisposableEffect(busy) {
-        view.keepScreenOn = busy
+    DisposableEffect(busy, app.screenOn) {
+        view.keepScreenOn = recording || (app.playing && app.screenOn)
         onDispose { view.keepScreenOn = false }
     }
     DisposableEffect(Unit) {
@@ -416,6 +429,19 @@ fun ReaderScreen(app: AppState, story: Story, narrator: Narrator, neural: Neural
                             Spacer(Modifier.width(12.dp))
                             Text(app.t(mode.label, mode.labelHi))
                         }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 10.dp), color = Mist.copy(alpha = 0.25f))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(app.t("Keep the screen on", "स्क्रीन चालू रखें"))
+                            Text(
+                                app.t("Turn this off to let the phone lock. The story keeps playing.", "इसे बंद करें तो फ़ोन लॉक हो सकेगा। कहानी चलती रहेगी।"),
+                                color = Mist,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(checked = app.screenOn, onCheckedChange = { app.keepScreenOn(it) })
                     }
                 }
             },

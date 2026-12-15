@@ -76,9 +76,16 @@ class AppState(context: Context) {
         set(value) {
             if (value == playingState) return
             playingState = value
+            listeningTo = if (value) (screen as? Screen.Reader)?.storyId ?: listeningTo else null
             onPlayingChange?.invoke(value)
         }
     var onPlayingChange: ((Boolean) -> Unit)? = null
+    /** The story being read aloud. It keeps playing when the listener goes back to the list. */
+    var listeningTo by mutableStateOf<String?>(null)
+        private set
+    /** Whether the screen stays on while a story plays. Off, the phone may lock and the story plays on. */
+    var screenOn by mutableStateOf(prefs.getBoolean("screenOn", true))
+        private set
     var foreground by mutableStateOf(true)
     var goodnight by mutableStateOf(false)
     var sleepMode by mutableStateOf(SleepMode.OFF)
@@ -87,9 +94,26 @@ class AppState(context: Context) {
     var sleepDeadline by mutableLongStateOf(0L)
         private set
 
+    /** Going back to the list keeps the story playing; opening anything else stops it. */
     fun go(to: Screen) {
-        playing = false
+        val playsOn = to == Screen.Home || (to is Screen.Reader && to.storyId == listeningTo)
+        if (!playsOn) playing = false
         screen = to
+    }
+
+    fun keepScreenOn(on: Boolean) {
+        screenOn = on
+        prefs.edit().putBoolean("screenOn", on).apply()
+    }
+
+    /** The page a story was left on (in this language), so it opens there next time. */
+    fun savedPage(id: String, pageCount: Int): Int =
+        prefs.getInt("page_${lang.name}_$id", 0).takeIf { it in 0 until pageCount } ?: 0
+
+    /** Remembers [page] of story [id]; reaching the end (or the first page) forgets it. */
+    fun savePage(id: String, page: Int, pageCount: Int) {
+        val key = "page_${lang.name}_$id"
+        if (page in 1 until pageCount) prefs.edit().putInt(key, page).apply() else prefs.edit().remove(key).apply()
     }
 
     val storyVoice: StoryVoice get() = STORY_VOICES[voice]

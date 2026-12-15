@@ -129,8 +129,8 @@ private fun Root(app: AppState, narrator: Narrator, neural: NeuralNarrator, voic
     // Load whichever storyteller is chosen, so it is ready before play is pressed.
     LaunchedEffect(app.voice) { neural.warmUp(app.storyVoice) }
 
-    // Background lullaby only while a story is open.
-    val wantMusic = app.musicOn && (app.foreground || app.playing) && !app.goodnight && app.onboarded && screen is Screen.Reader
+    // Background lullaby only while a story is open or still being read.
+    val wantMusic = app.musicOn && (app.foreground || app.playing) && !app.goodnight && app.onboarded && (screen is Screen.Reader || app.playing)
     LaunchedEffect(wantMusic) {
         if (wantMusic) lullaby.start() else lullaby.stop()
     }
@@ -144,6 +144,12 @@ private fun Root(app: AppState, narrator: Narrator, neural: NeuralNarrator, voic
         }
     }
 
+    // Back on the list while a story plays leaves the app running in the background, like a
+    // music player, instead of closing it and cutting the story off.
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    BackHandler(enabled = app.playing && !app.goodnight && screen == Screen.Home) {
+        activity?.moveTaskToBack(true)
+    }
     BackHandler(enabled = app.goodnight || (app.onboarded && screen != Screen.Home)) {
         if (app.goodnight) app.goodnight = false
         app.go(Screen.Home)
@@ -167,6 +173,7 @@ private fun Root(app: AppState, narrator: Narrator, neural: NeuralNarrator, voic
                 }
             }
            }
+           if (app.onboarded && screen is Screen.Home && !app.goodnight) com.vikash.bedtimestories.ui.NowPlaying(app, player)
            // One banner on the browsing screens only: never during a story, the welcome or the goodnight screen.
            if (showAds && app.onboarded && !fullBleed && !app.goodnight) BannerAd()
         }
